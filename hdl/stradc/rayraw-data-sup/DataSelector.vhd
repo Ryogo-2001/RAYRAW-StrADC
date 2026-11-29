@@ -90,6 +90,8 @@ architecture Behavioral of DataSelector is
   signal q_intg     : t_intg_q;
   signal q_tot      : t_intg_q;
   signal q_peak     : t_peak_q;
+  type t_hdata_q is array (0 to kEvQueueDepth-1) of std_logic_vector(kWidthBus-1 downto 0);
+  signal q_hdata    : t_hdata_q;
   signal q_keep     : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
   signal q_raw      : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
   signal q_ovf      : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
@@ -102,7 +104,7 @@ architecture Behavioral of DataSelector is
   signal fill_slot  : integer range 0 to kEvQueueDepth-1 := 0;
   signal fill_en    : std_logic := '0';
 
-  type t_state is (sIdle, sRaw, sSum, sHbd);
+  type t_state is (sIdle, sRaw, sSumPay, sSum, sHbd);
   signal state        : t_state := sIdle;
   signal req_hbd      : std_logic := '0';
   signal reg_hbd_data : std_logic_vector(63 downto 0);
@@ -140,6 +142,16 @@ architecture Behavioral of DataSelector is
     else
       return a + 1;
     end if;
+  end function;
+
+  function GetDataType(t : std_logic_vector(kWidthAdcSFType-1 downto 0)) return std_logic_vector is
+  begin
+    case t is
+      when kCTypeSfHead    => return kDatatypeAdcHead;
+      when kCTypeSfTrail   => return kDatatypeAdcTrail;
+      when kCTypeSfPayload => return kDatatypeAdcData;
+      when others          => return kDatatypeCAdcData;
+    end case;
   end function;
 
   function next_slot(a : integer) return integer is
@@ -277,8 +289,8 @@ begin
 
           elsif hold_valid = '1' then
             validOut           <= hold_keep;
-            dOut(63 downto 60) <= "00" & kCTypeSfPayload;
-            dOut(59 downto 40) <= (others => '0');
+            dOut(63 downto 58) <= kDatatypeAdcData;
+            dOut(57 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= hold_data;
             if hold_keep = '1' then
               gen_words <= gen_words + 1;
@@ -292,8 +304,8 @@ begin
 
           elsif v_fs_in then
             validOut           <= v_fs_keep;
-            dOut(63 downto 60) <= "00" & kCTypeSfPayload;
-            dOut(59 downto 40) <= (others => '0');
+            dOut(63 downto 58) <= kDatatypeAdcData;
+            dOut(57 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= raw_dIn;
             if v_fs_keep = '1' then
               gen_words <= gen_words + 1;
@@ -335,6 +347,7 @@ begin
             if q_full = '0' and space_full = '0' then
               v_push := 1;
               q_start(q_tail) <= wr_ptr;
+              q_hdata(q_tail) <= raw_dIn;
               q_keep(q_tail)  <= daq_al and (not thr_al) and triggerGate;
               q_ovf(q_tail)   <= '0';
               q_rdy(q_tail)   <= '0';
@@ -407,13 +420,22 @@ begin
                 state      <= sRaw;
               else
                 validOut           <= '1';
-                dOut(63 downto 60) <= "00" & kCTypeSfPayload;
-                dOut(59 downto 40) <= (others => '0');
-                dOut(39 downto 0)  <= q_intg(q_head) & x"00";
+                dOut(63 downto 58) <= kDatatypeAdcHead;
+                dOut(57 downto 40) <= (others => '0');
+                dOut(39 downto 0)  <= q_hdata(q_head);
+                dOut(39)           <= '1';
                 gen_words          <= gen_words + 1;
-                state              <= sSum;
+                state              <= sSumPay;
               end if;
             end if;
+
+          when sSumPay =>
+            validOut           <= '1';
+            dOut(63 downto 58) <= kDatatypeAdcData;
+            dOut(57 downto 40) <= (others => '0');
+            dOut(39 downto 0)  <= q_intg(q_head) & x"00";
+            gen_words          <= gen_words + 1;
+            state              <= sSum;
 
           when sRaw =>
             raw_count <= raw_count + 1;
@@ -433,16 +455,16 @@ begin
 
             if out_active = '1' then
               validOut           <= '1';
-              dOut(63 downto 60) <= "00" & buf_t_q;
-              dOut(59 downto 40) <= (others => '0');
+              dOut(63 downto 58) <= GetDataType(buf_t_q);
+              dOut(57 downto 40) <= (others => '0');
               dOut(39 downto 0)  <= buf_d_q;
               gen_words          <= gen_words + 1;
             end if;
 
           when sSum =>
             validOut           <= '1';
-            dOut(63 downto 60) <= "00" & kCTypeSfTrail;
-            dOut(59 downto 40) <= (others => '0');
+            dOut(63 downto 58) <= kDatatypeAdcTrail;
+            dOut(57 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= q_tot(q_head)(29 downto 0) & q_peak(q_head);
             gen_words          <= gen_words + 1;
             v_pop              := 1;
