@@ -44,8 +44,8 @@ package body defBusAddressMap is
       when "0000"   => return kYSC.ID;
       when "0001"   => return kTDC.ID;
       when "0010"   => return kIOM.ID;
-      when "0100"   => return kAPD.ID;
-      when "0101"   => return kMUTIL.ID;
+      when "1001"   => return kAPD.ID;
+      when "0110"   => return kMUTIL.ID;
       when "1000"   => return kSCR.ID;
       --when "1011"   => return kC6C.ID;
       when "1100"   => return kSDS.ID;
