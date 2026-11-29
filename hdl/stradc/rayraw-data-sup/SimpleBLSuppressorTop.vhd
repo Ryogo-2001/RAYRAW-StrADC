@@ -51,6 +51,7 @@ entity SimpleBLSuppressorTop is
     hbfThrottlingOn   : in  std_logic := '0';
     triggerGate       : in  std_logic := '1';
     signBit           : in  std_logic := '0';
+    dsTimeoutOut      : out std_logic;
 
     -- Data Out (64bit, HBD-framed) --
     validOut          : out std_logic;
@@ -304,6 +305,8 @@ begin
       hbfThrottlingOn => hbfThrottlingOn,
       triggerGate     => triggerGate,
       signBit         => signBit,
+      fullStream      => not enUnit,
+      timeoutErr      => dsTimeoutOut,
 
       -- dOut (64bit)
       validOut       => final_validOut,

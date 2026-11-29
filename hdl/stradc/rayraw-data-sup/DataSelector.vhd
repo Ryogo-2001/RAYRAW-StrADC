@@ -16,7 +16,8 @@ entity DataSelector is
     kMaxBufWords   : integer := 256;
     kPreSamples    : integer range 1 to 15 := 2;
     kClkPerWord    : integer range 1 to 64 := 5;
-    kEvQueueDepth  : integer range 2 to 16 := 4
+    kEvQueueDepth  : integer range 2 to 16 := 4;
+    kHbdTimeout    : integer := 8192
   );
   port (
     clk            : in  std_logic;
@@ -44,6 +45,8 @@ entity DataSelector is
     hbfThrottlingOn : in  std_logic := '0';
     triggerGate     : in  std_logic := '1';
     signBit         : in  std_logic := '0';
+    fullStream      : in  std_logic := '0';
+    timeoutErr      : out std_logic;
 
     -- Data out
     validOut       : out std_logic;
@@ -105,6 +108,8 @@ architecture Behavioral of DataSelector is
   signal reg_hbd_data : std_logic_vector(63 downto 0);
   signal reg_hbd_daq  : std_logic := '0';
   signal hbd_wait     : integer range 0 to kEvQueueDepth := 0;
+  signal wd_count     : integer range 0 to kHbdTimeout := 0;
+  signal raw_count    : integer range 0 to kMaxBufWords+4 := 0;
 
   -- word counter
   signal gen_words    : unsigned(kPosHbdGenSize'length-4 downto 0) := (others => '0');
@@ -119,6 +124,14 @@ architecture Behavioral of DataSelector is
   signal thr_shift   : std_logic_vector(kHbdDelay downto 0) := (others => '0');
   signal daq_al      : std_logic;
   signal thr_al      : std_logic;
+
+  constant kFsHbdDelay : integer := 2;
+  signal daq_fs      : std_logic;
+  signal thr_fs      : std_logic;
+  signal hold_valid  : std_logic := '0';
+  signal hold_data   : std_logic_vector(kWidthBus-1 downto 0);
+  signal hold_keep   : std_logic := '0';
+  signal fs_hbd_step : std_logic := '0';
 
   function next_addr(a : integer) return integer is
   begin
@@ -169,6 +182,8 @@ begin
 
   daq_al <= daq_shift(kHbdDelay-1) when signBit = '0' else daq_shift(kHbdDelay);
   thr_al <= thr_shift(kHbdDelay-1) when signBit = '0' else thr_shift(kHbdDelay);
+  daq_fs <= daq_shift(kFsHbdDelay-1) when signBit = '0' else daq_shift(kFsHbdDelay);
+  thr_fs <= thr_shift(kFsHbdDelay-1) when signBit = '0' else thr_shift(kFsHbdDelay);
 
   -- Buffer
   is_head    <= '1' when raw_typeIn = kCTypeSfHead else '0';
@@ -199,6 +214,9 @@ begin
   u_ctrl : process(clk)
     variable v_push : integer range 0 to 1;
     variable v_pop  : integer range 0 to 1;
+    variable v_wd_fire : boolean;
+    variable v_fs_in   : boolean;
+    variable v_fs_keep : std_logic;
   begin
     if rising_edge(clk) then
       if srst = '1' then
@@ -221,16 +239,90 @@ begin
         req_hbd      <= '0';
         reg_hbd_daq  <= '0';
         hbd_wait     <= 0;
+        wd_count     <= 0;
+        raw_count    <= 0;
+        timeoutErr   <= '0';
         gen_words    <= (others => '0');
         validOut     <= '0';
+        hold_valid   <= '0';
+        fs_hbd_step  <= '0';
       else
+        if fullStream = '1' then
+          q_head      <= 0;
+          q_tail      <= 0;
+          q_cnt       <= 0;
+          q_rdy       <= (others => '0');
+          wr_drop     <= '1';
+          cur_pushed  <= '0';
+          fill_en     <= '0';
+          state       <= sIdle;
+          out_active  <= '0';
+          hbd_wait    <= 0;
+          wd_count    <= 0;
+          raw_count   <= 0;
+          timeoutErr  <= '0';
+          validOut    <= '0';
+
+          v_fs_in     := raw_validIn = '1';
+          v_fs_keep   := daq_fs and (not thr_fs) and triggerGate;
+
+          if fs_hbd_step = '1' then
+            validOut                     <= reg_hbd_daq;
+            dOut                         <= (others => '0');
+            dOut(kPosHbdDataType'range)  <= kDatatypeHeartbeatT2;
+            dOut(kPosHbdGenSize'range)   <= std_logic_vector(gen_words) & "000";
+            gen_words                    <= (others => '0');
+            req_hbd                      <= '0';
+            fs_hbd_step                  <= '0';
+
+          elsif hold_valid = '1' then
+            validOut           <= hold_keep;
+            dOut(63 downto 60) <= "00" & kCTypeSfPayload;
+            dOut(59 downto 40) <= (others => '0');
+            dOut(39 downto 0)  <= hold_data;
+            if hold_keep = '1' then
+              gen_words <= gen_words + 1;
+            end if;
+            hold_valid <= '0';
+
+          elsif req_hbd = '1' then
+            validOut    <= reg_hbd_daq;
+            dOut        <= reg_hbd_data;
+            fs_hbd_step <= '1';
+
+          elsif v_fs_in then
+            validOut           <= v_fs_keep;
+            dOut(63 downto 60) <= "00" & kCTypeSfPayload;
+            dOut(59 downto 40) <= (others => '0');
+            dOut(39 downto 0)  <= raw_dIn;
+            if v_fs_keep = '1' then
+              gen_words <= gen_words + 1;
+            end if;
+            v_fs_in := false;
+          end if;
+
+          if v_fs_in then
+            hold_valid <= '1';
+            hold_data  <= raw_dIn;
+            hold_keep  <= v_fs_keep;
+          end if;
+
+          if valid_shift(kFsHbdDelay-1) = '1' and req_hbd = '0' and fs_hbd_step = '0' then
+            req_hbd      <= '1';
+            reg_hbd_data <= data_shift(kFsHbdDelay-1);
+            reg_hbd_daq  <= daq_fs;
+          end if;
+
+        else
+        hold_valid  <= '0';
+        fs_hbd_step <= '0';
         v_push := 0;
         v_pop  := 0;
 
         if pileup_valid = '1' then
           if fill_en = '1' then
             q_rdy(fill_slot)  <= '1';
-            q_raw(fill_slot)  <= isSat or isPileup;
+            q_raw(fill_slot)  <= isSat or isPileup or fullStream;
             q_intg(fill_slot) <= intg_val;
             q_peak(fill_slot) <= peak_val;
             q_tot(fill_slot)  <= tot_val;
@@ -268,14 +360,43 @@ begin
           end if;
         end if;
 
-        validOut <= '0';
+        validOut   <= '0';
+        timeoutErr <= '0';
+        v_wd_fire  := false;
+
+        if state = sIdle and req_hbd = '1' and hbd_wait > 0 and (q_cnt = 0 or q_rdy(q_head) = '0') then
+          if wd_count = kHbdTimeout then
+            if not (raw_validIn = '1' and is_head = '1') then
+              v_wd_fire := true;
+            end if;
+          else
+            wd_count <= wd_count + 1;
+          end if;
+        else
+          wd_count <= 0;
+        end if;
 
         case state is
           when sIdle =>
+            raw_count <= 0;
             if req_hbd = '1' and hbd_wait = 0 then
               validOut <= reg_hbd_daq;
               dOut     <= reg_hbd_data;
               state    <= sHbd;
+
+            elsif v_wd_fire then
+              timeoutErr <= '1';
+              wd_count   <= 0;
+              if q_cnt > 0 then
+                v_pop := 1;
+                if cur_pushed = '1' and cur_slot = q_head then
+                  cur_pushed <= '0';
+                  wr_drop    <= '1';
+                end if;
+                if fill_en = '1' and fill_slot = q_head then
+                  fill_en <= '0';
+                end if;
+              end if;
 
             elsif q_cnt > 0 and q_rdy(q_head) = '1' then
               if q_keep(q_head) = '0' or (q_raw(q_head) = '1' and q_ovf(q_head) = '1') then
@@ -295,9 +416,15 @@ begin
             end if;
 
           when sRaw =>
+            raw_count <= raw_count + 1;
             if out_active = '1' and buf_t_q = kCTypeSfTrail then
               out_active <= '0';
               v_pop      := 1;
+              state      <= sIdle;
+            elsif raw_count = kMaxBufWords+4 then
+              out_active <= '0';
+              v_pop      := 1;
+              timeoutErr <= '1';
               state      <= sIdle;
             else
               rd_ptr     <= next_addr(rd_ptr);
@@ -347,8 +474,11 @@ begin
           hbd_wait     <= q_cnt + v_push - v_pop;
         elsif req_hbd = '1' and v_pop = 1 and hbd_wait > 0 then
           hbd_wait     <= hbd_wait - 1;
+        elsif v_wd_fire and q_cnt = 0 then
+          hbd_wait     <= 0;
         end if;
 
+        end if;
       end if;
     end if;
   end process;

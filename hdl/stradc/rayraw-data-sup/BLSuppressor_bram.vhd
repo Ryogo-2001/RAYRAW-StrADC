@@ -74,6 +74,7 @@ architecture BRAM_Based of BLSuppressor_bram is
   -- Logic Control Flags & Counters
   signal is_active    : std_logic := '0';
   signal post_counter : integer range 0 to 63 := 0;
+  signal warm_count   : integer range 0 to kPreSamples := 0;
 
   constant kWidthCounter : integer := integer(ceil(log2(real(kNumFsModeWords))));
   signal fs_counter      : unsigned(kWidthCounter-1 downto 0) := (others => '0');
@@ -121,7 +122,7 @@ begin
   begin
     if rising_edge(clk) then
       -- Write
-      if enUnit = '1' and validIn = '1' then
+      if validIn = '1' then
         ram_bank(addr_w) <= dIn;
 
         -- hbCount Shift register
@@ -153,6 +154,7 @@ begin
         addr_w       <= 0;
         addr_r       <= 0;
         post_counter <= 0;
+        warm_count   <= 0;
         size_count   <= 0;
         fs_counter   <= (others => '0');
         ctrl_valid   <= '0';
@@ -163,9 +165,12 @@ begin
         ctrl_valid   <= '0'; 
         ctrl_use_ram <= '0'; -- not use BRAM
 
-        if enUnit = '1' then
           if validIn = '1' then
-            
+
+            if warm_count < kPreSamples then
+              warm_count <= warm_count + 1;
+            end if;
+
             -- Write Pointer Update
             if addr_w = kRamDepth - 1 then
               addr_w <= 0;
@@ -173,9 +178,16 @@ begin
               addr_w <= addr_w + 1;
             end if;
 
-            if is_active = '0' then
+            if enUnit = '0' then
+              -- Streaming Mode
+              ctrl_valid   <= '1';
+              ctrl_type    <= kCTypeSfPayload;
+              ctrl_dout    <= dIn;
+              is_active    <= '0';
+
+            elsif is_active = '0' then
               -- IDLE
-              if pulse_detect = '1' then
+              if pulse_detect = '1' and warm_count = kPreSamples then
                 is_active    <= '1';
                 ctrl_valid   <= '1';
                 ctrl_type    <= kCTypeSfHead;
@@ -232,29 +244,10 @@ begin
                  ctrl_dout  <= x"000000" & prev_hbCount;
 
 
-                is_active  <= '0'; 
+                is_active  <= '0';
               end if;
-            end if; 
-          end if; 
-
-        else
-          -- Streaming Mode
-          if validIn = '1' then
-            ctrl_valid <= '1';
-            ctrl_dout  <= dIn;
-            fs_counter <= fs_counter + 1;
-
-            if fs_counter = 0 then
-              ctrl_type <= kCTypeSfHead;
-            else
-              ctrl_type <= kCTypeSfPayload;
-            end if;
-
-            if fs_counter = kNumFsModeWords - 1 then
-              fs_counter <= (others => '0');
             end if;
           end if;
-        end if; 
       end if;
     end if;
   end process;

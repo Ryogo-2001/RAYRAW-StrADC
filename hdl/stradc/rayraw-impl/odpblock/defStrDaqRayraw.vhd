@@ -49,5 +49,7 @@ package defStrDaqRayraw is
   constant kAdcFifoCount          : LocalAddressType := x"110"; -- R,   [15:0], CDC FIFO rd_data_count, 4 bits per ASIC block
   constant kAdcClkCount           : LocalAddressType := x"120"; -- R,   [63:0], ADC clock monitor, 16 bits per ASIC block
   constant kAdcValidCount         : LocalAddressType := x"130"; -- R,   [31:0], Number of valid ADC words after receiver
+  constant kAdcDsTimeout          : LocalAddressType := x"150"; -- R,   [31:0], DataSelector HBD watchdog fired (per channel, held)
+  constant kAdcDsTimeoutCount     : LocalAddressType := x"160"; -- R,   [31:0], Number of DataSelector watchdog events
 
   end package defStrDaqRayraw;

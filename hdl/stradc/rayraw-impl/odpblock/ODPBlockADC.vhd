@@ -67,6 +67,8 @@ entity ODPBlockADC is
     adcFifoRdCount  : out std_logic_vector(4*kNumAsicBlock-1 downto 0);
     adcClkCount     : out std_logic_vector(16*kNumAsicBlock-1 downto 0);
     adcValidCount   : out std_logic_vector(31 downto 0);
+    adcDsTimeout    : out std_logic_vector(kNumInput-1 downto 0);
+    adcDsTimeoutCount : out std_logic_vector(31 downto 0);
 
     -- Data Out --
     validOut        : out std_logic_vector(kNumInput-1 downto 0);
@@ -88,6 +90,9 @@ architecture RTL of ODPBlockADC is
   signal is_ready_asic      : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal bitslip_err_asic   : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal valid_count        : unsigned(31 downto 0) := (others => '0');
+  signal ds_timeout         : std_logic_vector(kNumInput-1 downto 0);
+  signal ds_timeout_hold    : std_logic_vector(kNumInput-1 downto 0) := (others => '0');
+  signal ds_timeout_count   : unsigned(31 downto 0) := (others => '0');
 
   attribute mark_debug of is_ready_asic      : signal is enDEBUG;
   attribute mark_debug of bitslip_err_asic   : signal is enDEBUG;
@@ -175,6 +180,23 @@ begin
 
   adcIsReady    <= is_ready_asic;
   adcValidCount <= std_logic_vector(valid_count);
+  adcDsTimeout      <= ds_timeout_hold;
+  adcDsTimeoutCount <= std_logic_vector(ds_timeout_count);
+
+  u_ds_timeout : process(sysClk)
+  begin
+    if(sysClk'event and sysClk = '1') then
+      if(clrAdcStatus = '1') then
+        ds_timeout_hold  <= (others => '0');
+        ds_timeout_count <= (others => '0');
+      else
+        ds_timeout_hold  <= ds_timeout_hold or ds_timeout;
+        if(or_reduce(ds_timeout) = '1') then
+          ds_timeout_count <= ds_timeout_count + 1;
+        end if;
+      end if;
+    end if;
+  end process;
 
   u_valid_count : process(sysClk)
   begin
@@ -252,6 +274,7 @@ begin
         hbfThrottlingOn => hbfThrottlingOn,
         triggerGate     => triggerGate,
         signBit         => LaccpFineOffset(LaccpFineOffset'high),
+        dsTimeoutOut    => ds_timeout(i),
 
         -- Data Out --
         validOut    => supptop_validOut(i),

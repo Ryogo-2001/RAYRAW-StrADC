@@ -163,6 +163,8 @@ architecture RTL of StrDaqRayraw is
   signal adc_fifo_count   : std_logic_vector(4*kNumAsicBlock-1 downto 0);
   signal adc_clk_count    : std_logic_vector(16*kNumAsicBlock-1 downto 0);
   signal adc_valid_count  : std_logic_vector(31 downto 0);
+  signal adc_ds_timeout   : std_logic_vector(kNumInput-1 downto 0);
+  signal adc_ds_timeout_count : std_logic_vector(31 downto 0);
   signal adc_status       : std_logic_vector(15 downto 0);
 
   -- Power-on defaults for the BLSuppressor registers, used until a host
@@ -489,6 +491,8 @@ begin
     adcFifoRdCount  => adc_fifo_count,
     adcClkCount     => adc_clk_count,
     adcValidCount   => adc_valid_count,
+    adcDsTimeout    => adc_ds_timeout,
+    adcDsTimeoutCount => adc_ds_timeout_count,
 
     -- Data Out --
     validOut        => odp_wren(2*kNumInput-1 downto kNumInput),
@@ -1011,6 +1015,22 @@ begin
               for i in 0 to 3 loop
                 if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
                   dataLocalBusOut <= adc_valid_count(8*(i+1)-1 downto 8*i);
+                end if;
+              end loop;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcDsTimeout(kNonMultiByte'range)) then
+              dataLocalBusOut <= (others => '0');
+              for i in 0 to 3 loop
+                if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
+                  dataLocalBusOut <= adc_ds_timeout(8*(i+1)-1 downto 8*i);
+                end if;
+              end loop;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcDsTimeoutCount(kNonMultiByte'range)) then
+              dataLocalBusOut <= (others => '0');
+              for i in 0 to 3 loop
+                if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
+                  dataLocalBusOut <= adc_ds_timeout_count(8*(i+1)-1 downto 8*i);
                 end if;
               end loop;
 
