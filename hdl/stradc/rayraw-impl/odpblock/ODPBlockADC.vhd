@@ -249,6 +249,7 @@ begin
         kNumSample      => 4,
         kWidthAdcData   => kNumAdcBit,
         kNumFsModeWords => 256,
+        kSatValue       => 900,
         enDEBUG         => GetDebugFlag(i)
       )
       port map(
