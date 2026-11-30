@@ -17,7 +17,8 @@ entity DataSelector is
     kPreSamples    : integer range 1 to 15 := 2;
     kClkPerWord    : integer range 1 to 64 := 5;
     kEvQueueDepth  : integer range 2 to 16 := 4;
-    kHbdTimeout    : integer := 8192
+    kHbdTimeout    : integer := 8192;
+    kChannel       : integer range 0 to 31 := 0
   );
   port (
     clk            : in  std_logic;
@@ -57,6 +58,7 @@ end DataSelector;
 architecture Behavioral of DataSelector is
 
   constant kWidthBus : integer := kNumSample * kWidthAdcData;
+  constant kChannelBits : std_logic_vector(kPosSfhChannel'range) := std_logic_vector(to_unsigned(kChannel, kPosSfhChannel'length));
 
   -- memory
   type t_data_buf is array (0 to kMaxBufWords-1) of std_logic_vector(kWidthBus-1 downto 0);
@@ -290,7 +292,8 @@ begin
           elsif hold_valid = '1' then
             validOut           <= hold_keep;
             dOut(63 downto 58) <= kDatatypeAdcData;
-            dOut(57 downto 40) <= (others => '0');
+            dOut(kPosSfhChannel'range) <= kChannelBits;
+            dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= hold_data;
             if hold_keep = '1' then
               gen_words <= gen_words + 1;
@@ -305,7 +308,8 @@ begin
           elsif v_fs_in then
             validOut           <= v_fs_keep;
             dOut(63 downto 58) <= kDatatypeAdcData;
-            dOut(57 downto 40) <= (others => '0');
+            dOut(kPosSfhChannel'range) <= kChannelBits;
+            dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= raw_dIn;
             if v_fs_keep = '1' then
               gen_words <= gen_words + 1;
@@ -421,7 +425,8 @@ begin
               else
                 validOut           <= '1';
                 dOut(63 downto 58) <= kDatatypeAdcHead;
-                dOut(57 downto 40) <= (others => '0');
+                dOut(kPosSfhChannel'range) <= kChannelBits;
+                dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
                 dOut(39 downto 0)  <= q_hdata(q_head);
                 dOut(39)           <= '1';
                 gen_words          <= gen_words + 1;
@@ -432,7 +437,8 @@ begin
           when sSumPay =>
             validOut           <= '1';
             dOut(63 downto 58) <= kDatatypeAdcData;
-            dOut(57 downto 40) <= (others => '0');
+            dOut(kPosSfhChannel'range) <= kChannelBits;
+            dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= q_intg(q_head) & x"00";
             gen_words          <= gen_words + 1;
             state              <= sSum;
@@ -456,7 +462,8 @@ begin
             if out_active = '1' then
               validOut           <= '1';
               dOut(63 downto 58) <= GetDataType(buf_t_q);
-              dOut(57 downto 40) <= (others => '0');
+              dOut(kPosSfhChannel'range) <= kChannelBits;
+              dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
               dOut(39 downto 0)  <= buf_d_q;
               gen_words          <= gen_words + 1;
             end if;
@@ -464,7 +471,8 @@ begin
           when sSum =>
             validOut           <= '1';
             dOut(63 downto 58) <= kDatatypeAdcTrail;
-            dOut(57 downto 40) <= (others => '0');
+            dOut(kPosSfhChannel'range) <= kChannelBits;
+            dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= q_tot(q_head)(29 downto 0) & q_peak(q_head);
             gen_words          <= gen_words + 1;
             v_pop              := 1;

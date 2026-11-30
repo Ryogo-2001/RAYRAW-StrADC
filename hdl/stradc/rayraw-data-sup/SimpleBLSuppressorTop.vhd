@@ -22,6 +22,7 @@ entity SimpleBLSuppressorTop is
     kSatValue         : integer := 1023;
     kLutDepth         : integer := 64;
     kMaxBufWords      : integer := 256;
+    kChannel          : integer range 0 to 31 := 0;
 
     enDEBUG           : boolean := false
   );
@@ -280,7 +281,8 @@ begin
       kWidthIntegral => kWidthIntegral,
       kMaxBufWords   => kMaxBufWords,
       kPreSamples    => kPreSamples,
-      kClkPerWord    => kClkPerWord
+      kClkPerWord    => kClkPerWord,
+      kChannel       => kChannel
     )
     port map (
       clk            => clk,

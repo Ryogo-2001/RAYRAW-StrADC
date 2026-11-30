@@ -68,6 +68,7 @@ architecture Behavioral of SimpleBLSuppressor_ver2_TB is
   -- dOut 64bit
   signal final_validOut  : std_logic;
   signal final_dOut      : std_logic_vector(63 downto 0);
+  constant kTbChannel    : integer := 3;
 
   file in_file        : text;
 
@@ -245,7 +246,8 @@ begin
       kWidthIntegral => kWidthIntegral,
       kMaxBufWords   => 256,
       kPreSamples    => 2,
-      kClkPerWord    => 5
+      kClkPerWord    => 5,
+      kChannel       => kTbChannel
     )
     port map(
       clk            => clk,
@@ -270,5 +272,21 @@ begin
       validOut       => final_validOut,
       dOut           => final_dOut
     );
+
+  u_chk_channel : process(clk)
+    variable t : std_logic_vector(5 downto 0);
+  begin
+    if rising_edge(clk) then
+      if final_validOut = '1' then
+        t := final_dOut(63 downto 58);
+        if t = kDatatypeAdcHead or t = kDatatypeAdcData or t = kDatatypeAdcTrail then
+          assert to_integer(unsigned(final_dOut(kPosSfhChannel'range))) = kTbChannel
+            report "channel number mismatch" severity error;
+          assert unsigned(final_dOut(kPosSfhChannel'low-1 downto 40)) = 0
+            report "bits 52:40 not zero" severity error;
+        end if;
+      end if;
+    end if;
+  end process;
 
 end Behavioral;

@@ -67,3 +67,16 @@ Setting `reset_vio` = 1 from Vivado still holds the receiver in reset.
 5. `kAdcClkCount` (0x1120_0000) and `kAdcValidCount` (0x1130_0000) must increase.
 
 `kAdcCtrl` (0x10F0_0000, level type): bit0 rstAdc, bit1 rstAdcCycle, bit2 clear status registers.
+
+# ADC word format
+Every ADC word is 64 bits. Bits [57:53] carry the channel number (0-31, `kPosSfhChannel`), bits [52:40] are 0.
+Heartbeat delimiter words (`0x1C`, `0x1E`) are unchanged.
+
+| Word | [63:58] | [57:53] | [52:40] | [39:0] |
+|------|---------|---------|---------|--------|
+| Head    | `0x0E` | channel | 0 | raw: event header (bit39 = 0); summary: event header with bit39 = 1 |
+| Payload | `0x08` | channel | 0 | raw: 4 samples x 10 bit; summary: integral [39:8], 0 [7:0]; full-stream (BLS off): 4 samples x 10 bit |
+| Trail   | `0x0A` | channel | 0 | raw: event trailer; summary: ToT [39:10], peak [9:0] |
+
+Full-stream mode (BLS disabled) emits Payload words only, with no Head/Trail.
+A raw event is Head, Payload..., Trail. A summary event is Head (bit39 = 1), one Payload (integral), Trail (ToT/peak).
