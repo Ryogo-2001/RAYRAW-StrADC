@@ -50,3 +50,20 @@ Finnaly, please update .dcp file from Design Runs. Select gig_ethernet_pcs_pma I
 After updating, please check that the .dcp file date is actually updated.
 
 ![image](https://github.com/RyotaroHonda/AMANEQ-Skeleton/assets/41090607/ef80a234-1e09-4c0c-974d-42bb4d387098)
+
+# Bring-up procedure (ADC receiver)
+The ADC receiver (`RayrawStrAdcRO`) leaves reset by itself after FPGA configuration.
+Its reset is `reset_vio(0) or (not clk_adc_locked) or (not clk_sys_locked) or (not mmcm_cdcm_locked)`,
+synchronised to `clk_slow`. `vio_0` `probe_out0` (`reset_vio`) is initialised to 0, so Vivado Hardware Manager is not needed.
+Setting `reset_vio` = 1 from Vivado still holds the receiver in reset.
+
+1. Power on. The FPGA boots from the flash memory.
+2. Initialise the YAENAMI ADCs (rayraw-control).
+3. Check the receiver status: `read_register 192.168.11.101 11000000 2` must return `0x0f0f`
+   ([3:0] isReady, [7:4] bitslipErr = 0, [11:8] readReady).
+   The bitslip sequence retries automatically until the FRAME pattern is found, so no extra step is expected.
+4. If the status is not `0x0f0f`, re-align the receiver with one pulse of `kAdcCtrl` (0x10F0_0000) bit0:
+   `write 10f00000 1`, then `write 10f00000 0`.
+5. `kAdcClkCount` (0x1120_0000) and `kAdcValidCount` (0x1130_0000) must increase.
+
+`kAdcCtrl` (0x10F0_0000, level type): bit0 rstAdc, bit1 rstAdcCycle, bit2 clear status registers.

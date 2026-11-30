@@ -291,6 +291,10 @@ architecture Behavioral of toplevel is
 
   signal reset_vio         : std_logic_vector(0 downto 0);
   signal reset_adc_cycle   : std_logic_vector(0 downto 0);
+  signal rst_adc_async     : std_logic;
+  signal rst_adc_sync      : std_logic_vector(1 downto 0) := "11";
+  attribute ASYNC_REG : string;
+  attribute ASYNC_REG of rst_adc_sync : signal is "TRUE";
 
 
   -- Streaming TDC ------------------------------------------------------------
@@ -1059,6 +1063,16 @@ architecture Behavioral of toplevel is
     probe_out1 => reset_adc_cycle
   );
 
+  rst_adc_async <= reset_vio(0) or (not clk_adc_locked) or (not clk_sys_locked) or (not mmcm_cdcm_locked);
+  u_rst_adc_sync : process(clk_slow, rst_adc_async)
+  begin
+    if rst_adc_async = '1' then
+      rst_adc_sync <= "11";
+    elsif rising_edge(clk_slow) then
+      rst_adc_sync <= rst_adc_sync(0) & '0';
+    end if;
+  end process;
+
 
   -- Streaming LR-TDC ---------------------------------------------------------------------
   --signal_in_merge   <= dcr_d & dcr_u & MAIN_IN_D & MAIN_IN_U;
@@ -1074,7 +1088,7 @@ architecture Behavioral of toplevel is
     )
     port map(
       rst           => user_reset,
-      rstAdc        => reset_vio(0),
+      rstAdc        => rst_adc_sync(1),
       rstAdcCycle   => reset_adc_cycle(0),
       clk           => clk_slow,
       tdcClk        => clk_tdc,
