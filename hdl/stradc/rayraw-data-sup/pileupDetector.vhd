@@ -1,6 +1,7 @@
 -- File: pileupDetector.vhd
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.STD_LOGIC_MISC.ALL;
 use IEEE.NUMERIC_STD.ALL;
 
 library mylib;
@@ -12,11 +13,16 @@ entity pileupDetector is
     kWidthAdcData : integer := 10;
     kWidthToT     : integer := 32;
     -- LUT
-    kLutDepth     : integer := 64 
+    kLutDepth     : integer range 1 to kPileupLutDepth := kPileupLutDepth
   );
   port (
     clk           : in  std_logic;
     srst          : in  std_logic;
+
+    -- LUT write --
+    lutWe         : in  std_logic := '0';
+    lutAddr       : in  std_logic_vector(5 downto 0) := (others => '0');
+    lutData       : in  PileupLutEntryType := (others => '0');
 
     -- Data In (PulseHeight,ToT) --
     validIn       : in  std_logic;
@@ -32,47 +38,28 @@ end pileupDetector;
 -- LUT
 architecture Behavioral of pileupDetector is
 
-  type t_lut_row is record
-    minADC : integer;
-    maxADC : integer;
-  end record;
+  -- ToT => (minADC [9:0], maxADC [19:10]), distributed RAM
+  signal pileup_lut : PileupLutType := kDefaultPileupLut;
 
-  
-  type t_lut_array is array (0 to kLutDepth-1) of t_lut_row;
-
-  
-  -- ToT => (minADC =>, maxADC => )
-  constant kPileupLUT : t_lut_array := (
-    1  => (minADC => 524,  maxADC => 544),
-    2  => (minADC => 526,  maxADC => 546),
-    3  => (minADC => 529,  maxADC => 549),
-    4  => (minADC => 524,  maxADC => 544),
-    5  => (minADC => 531,  maxADC => 551),
-    6  => (minADC => 531,  maxADC => 551),
-    7  => (minADC => 532,  maxADC => 552),
-    8  => (minADC => 539,  maxADC => 559),
-    9  => (minADC => 544,  maxADC => 564),
-    10 => (minADC => 554,  maxADC => 574),
-    11 => (minADC => 547,  maxADC => 597),
-    12 => (minADC => 564,  maxADC => 604),
-    13 => (minADC => 571,  maxADC => 631),
-    14 => (minADC => 589,  maxADC => 651),
-    15 => (minADC => 601,  maxADC => 693),
-    16 => (minADC => 627,  maxADC => 739),
-    17 => (minADC => 656,  maxADC => 800),
-    18 => (minADC => 702,  maxADC => 870),
-    19 => (minADC => 769,  maxADC => 928),
-    20 => (minADC => 845,  maxADC => 916),
-    -- No limit -> 0~1023
-    -- All abnormality -> 1023~0
-    others => (minADC => 1023, maxADC => 0)
-  );
+  signal lut_entry  : PileupLutEntryType;
+  signal tot_over   : std_logic;
 
 begin
 
+  u_lut_write : process(clk)
+  begin
+    if rising_edge(clk) then
+      if lutWe = '1' then
+        pileup_lut(to_integer(unsigned(lutAddr))) <= lutData;
+      end if;
+    end if;
+  end process;
+
+  lut_entry <= pileup_lut(to_integer(unsigned(totIn(5 downto 0))));
+  tot_over  <= '1' when or_reduce(totIn(kWidthToT-1 downto 6)) = '1' or
+                        to_integer(unsigned(totIn(5 downto 0))) >= kLutDepth else '0';
+
   u_judge : process(clk)
-    variable var_tot  : integer;
-    variable var_peak : integer;
   begin
     if rising_edge(clk) then
       if srst = '1' then
@@ -82,22 +69,15 @@ begin
         validOut <= '0';
 
         if validIn = '1' then
-          validOut <= '1'; 
+          validOut <= '1';
 
-          -- ToT, Peak-> integer
-          var_tot  := to_integer(unsigned(totIn));
-          var_peak := to_integer(unsigned(peakIn));
-          -- Exclude values ​​where ToT exceeds the table size (kLutDepth)
-          if var_tot >= kLutDepth then
+          if tot_over = '1' then
             isPileup <= '1';
+          elsif unsigned(peakIn) >= unsigned(lut_entry(9 downto 0)) and
+                unsigned(peakIn) <= unsigned(lut_entry(19 downto 10)) then
+            isPileup <= '0'; -- normal pulse
           else
-            -- main (LUT)
-            if (var_peak >= kPileupLUT(var_tot).minADC) and 
-               (var_peak <= kPileupLUT(var_tot).maxADC) then
-              isPileup <= '0'; -- normal pulse
-            else
-              isPileup <= '1'; -- Pile-up pulse
-            end if;
+            isPileup <= '1'; -- Pile-up pulse
           end if;
 
         end if;

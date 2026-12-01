@@ -41,6 +41,9 @@ entity ODPBlockADC is
     applyBlsConfig  : in  std_logic;
     preSamples      : in  unsigned(3 downto 0);
     postSamples     : in  unsigned(3 downto 0);
+    pileupLutWe     : in  std_logic;
+    pileupLutAddr   : in  std_logic_vector(5 downto 0);
+    pileupLutData   : in  PileupLutEntryType;
 
     -- Data flow control --
     daqOn           : in  std_logic;
@@ -89,6 +92,9 @@ architecture RTL of ODPBlockADC is
   signal bls_srst      : std_logic := '1';
   signal pre_samples   : unsigned(3 downto 0) := to_unsigned(2, 4);
   signal post_samples  : unsigned(3 downto 0) := to_unsigned(4, 4);
+  signal lut_we        : std_logic := '0';
+  signal lut_addr      : std_logic_vector(5 downto 0) := (others => '0');
+  signal lut_data      : PileupLutEntryType := (others => '0');
   signal daq_off_reset : std_logic;
 
   -- Signal decralation ---------------------------------------------
@@ -253,6 +259,9 @@ begin
       bls_srst     <= sync_reset or applyBlsConfig;
       pre_samples  <= preSamples;
       post_samples <= postSamples;
+      lut_we       <= pileupLutWe;
+      lut_addr     <= pileupLutAddr;
+      lut_data     <= pileupLutData;
     end if;
   end process;
 
@@ -278,6 +287,9 @@ begin
         baselineIn  => baselineBLSuppressor,
         preSamplesIn  => pre_samples,
         postSamplesIn => post_samples,
+        lutWe       => lut_we,
+        lutAddr     => lut_addr,
+        lutData     => lut_data,
         hbCount     => hbCount,
 
         -- Data In --

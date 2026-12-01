@@ -97,3 +97,20 @@ write_register 192.168.11.101 10f00000 8 1      # apply (holds BLS in reset)
 write_register 192.168.11.101 10f00000 0 1
 read_register  192.168.11.101 11700000 2        # 0x0504 = value in use
 ```
+
+# Run-time pileup LUT
+| Register | Address | Width | Description |
+|----------|---------|-------|-------------|
+| `kAdcLutAddr` | 0x1180_0000 | 6 | LUT entry (ToT value 0-63) accessed through `kAdcLutData`. No auto-increment. |
+| `kAdcLutData` | 0x1190_0000 | 26 | [9:0] minADC, [25:16] maxADC of entry `kAdcLutAddr`. Each byte write updates the entry immediately (no apply needed); read returns the entry. |
+
+An event with ToT = t is normal (summary only) if minADC(t) <= peak <= maxADC(t), otherwise pileup (raw waveform).
+ToT >= 64 is always pileup. minADC > maxADC (e.g. min 1023, max 0) = that ToT is always pileup; (0, 1023) = always normal.
+The same LUT is used by all 32 channels. After power-up and after a reset the LUT holds the built-in default table
+(entries 1-20 as before, all others (1023, 0)).
+
+```
+write_register 192.168.11.101 11800000 5 1          # LUT entry ToT = 5
+write_register 192.168.11.101 11900000 02e5029c 4   # max 0x2e5 (741), min 0x29c (668)
+read_register  192.168.11.101 11900000 4            # 0x02e5029c
+```

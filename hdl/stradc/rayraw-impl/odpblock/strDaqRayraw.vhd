@@ -159,6 +159,16 @@ architecture RTL of StrDaqRayraw is
   signal reg_adc_ctrl     : std_logic_vector(7 downto 0);
   signal reg_adc_prepost  : std_logic_vector(15 downto 0);
   signal adc_prepost_act  : std_logic_vector(15 downto 0);
+  signal reg_lut_addr     : std_logic_vector(5 downto 0);
+  signal bus_lut_we       : std_logic;
+  signal bus_lut_data     : PileupLutEntryType;
+  signal lut_we           : std_logic := '0';
+  signal lut_waddr        : std_logic_vector(5 downto 0) := (others => '0');
+  signal lut_wdata        : PileupLutEntryType := (others => '0');
+  signal lut_init_cnt     : integer range 0 to kPileupLutDepth := 0;
+  signal lut_shadow       : PileupLutType := kDefaultPileupLut;
+  signal lut_rd_entry     : PileupLutEntryType;
+  signal lut_rd_reg       : std_logic_vector(31 downto 0);
   signal adc_is_ready     : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal adc_bitslip_err  : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal adc_read_ready   : std_logic_vector(kNumAsicBlock-1 downto 0);
@@ -491,6 +501,9 @@ begin
     applyBlsConfig  => reg_adc_ctrl(kIndexApplyBls),
     preSamples      => unsigned(adc_prepost_act(3 downto 0)),
     postSamples     => unsigned(adc_prepost_act(11 downto 8)),
+    pileupLutWe     => lut_we,
+    pileupLutAddr   => lut_waddr,
+    pileupLutData   => lut_wdata,
     adcIsReady      => adc_is_ready,
     adcBitslipErr   => adc_bitslip_err,
     adcReadReady    => adc_read_ready,
@@ -732,6 +745,34 @@ begin
     end if;
   end process;
 
+  lut_rd_entry  <= lut_shadow(to_integer(unsigned(reg_lut_addr)));
+  lut_rd_reg    <= "000000" & lut_rd_entry(19 downto 10) & "000000" & lut_rd_entry(9 downto 0);
+
+  u_lut_ctrl : process(clk)
+  begin
+    if(clk'event and clk = '1') then
+      if(sync_reset = '1') then
+        lut_init_cnt  <= 0;
+        lut_we        <= '0';
+      elsif(lut_init_cnt < kPileupLutDepth) then
+        lut_we        <= '1';
+        lut_waddr     <= std_logic_vector(to_unsigned(lut_init_cnt, 6));
+        lut_wdata     <= kDefaultPileupLut(lut_init_cnt);
+        lut_init_cnt  <= lut_init_cnt + 1;
+      elsif(bus_lut_we = '1') then
+        lut_we        <= '1';
+        lut_waddr     <= reg_lut_addr;
+        lut_wdata     <= bus_lut_data;
+      else
+        lut_we        <= '0';
+      end if;
+
+      if(lut_we = '1') then
+        lut_shadow(to_integer(unsigned(lut_waddr))) <= lut_wdata;
+      end if;
+    end if;
+  end process;
+
   -- bus process -------------------------------------------------------------
   u_BusProcess : process(clk)
   begin
@@ -759,9 +800,12 @@ begin
 
         reg_adc_ctrl      <= (others => '0');
         reg_adc_prepost   <= kDefaultAdcPrePost;
+        reg_lut_addr      <= (others => '0');
+        bus_lut_we        <= '0';
 
         state_lbus        <= Init;
       else
+        bus_lut_we  <= '0';
         case state_lbus is
           when Init =>
             dataLocalBusOut     <= x"00";
@@ -908,6 +952,27 @@ begin
                   null;
               end case;
 
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutAddr(kNonMultiByte'range)) then
+              reg_lut_addr  <= dataLocalBusIn(5 downto 0);
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutData(kNonMultiByte'range)) then
+              case addrLocalBus(kMultiByte'range) is
+                when k1stByte =>
+                  bus_lut_we    <= '1';
+                  bus_lut_data  <= lut_rd_entry(19 downto 10) & lut_rd_entry(9 downto 8) & dataLocalBusIn;
+                when k2ndByte =>
+                  bus_lut_we    <= '1';
+                  bus_lut_data  <= lut_rd_entry(19 downto 10) & dataLocalBusIn(1 downto 0) & lut_rd_entry(7 downto 0);
+                when k3rdByte =>
+                  bus_lut_we    <= '1';
+                  bus_lut_data  <= lut_rd_entry(19 downto 18) & dataLocalBusIn & lut_rd_entry(9 downto 0);
+                when k4thByte =>
+                  bus_lut_we    <= '1';
+                  bus_lut_data  <= dataLocalBusIn(1 downto 0) & lut_rd_entry(17 downto 0);
+                when others =>
+                  null;
+              end case;
+
             else
               null;
             end if;
@@ -1025,6 +1090,17 @@ begin
                 when others =>
                   dataLocalBusOut <= (others => '0');
               end case;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutAddr(kNonMultiByte'range)) then
+              dataLocalBusOut <= "00" & reg_lut_addr;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutData(kNonMultiByte'range)) then
+              dataLocalBusOut <= (others => '0');
+              for i in 0 to 3 loop
+                if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
+                  dataLocalBusOut <= lut_rd_reg(8*(i+1)-1 downto 8*i);
+                end if;
+              end loop;
 
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcStatus(kNonMultiByte'range)) then
               case addrLocalBus(kMultiByte'range) is

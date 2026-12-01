@@ -34,6 +34,9 @@ entity SimpleBLSuppressorTop is
     polarityIn        : in  std_logic;
     thresholdIn       : in  std_logic_vector(kWidthAdcData-1 downto 0);
     baselineIn        : in  std_logic_vector(kWidthAdcData-1 downto 0);
+    lutWe             : in  std_logic := '0';
+    lutAddr           : in  std_logic_vector(5 downto 0) := (others => '0');
+    lutData           : in  PileupLutEntryType := (others => '0');
     preSamplesIn      : in  unsigned(3 downto 0) := to_unsigned(2, 4);
     postSamplesIn     : in  unsigned(3 downto 0) := to_unsigned(4, 4);
 
@@ -268,6 +271,9 @@ begin
     port map (
       clk      => clk,
       srst     => srst,
+      lutWe    => lutWe,
+      lutAddr  => lutAddr,
+      lutData  => lutData,
       validIn  => peak_validOut,
       peakIn   => peak_dOut,
       totIn    => tot_dOut,

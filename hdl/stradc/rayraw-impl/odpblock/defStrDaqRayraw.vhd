@@ -53,5 +53,7 @@ package defStrDaqRayraw is
   constant kAdcDsTimeout          : LocalAddressType := x"150"; -- R,   [31:0], DataSelector HBD watchdog fired (per channel, held)
   constant kAdcDsTimeoutCount     : LocalAddressType := x"160"; -- R,   [31:0], Number of DataSelector watchdog events
   constant kAdcPrePost            : LocalAddressType := x"170"; -- W/R, [15:0], [3:0] pre-samples (1-15 ADC words), [11:8] post-samples (0-15 words). Applied by kAdcCtrl bit3, read returns the value in use
+  constant kAdcLutAddr            : LocalAddressType := x"180"; -- W/R, [5:0], pileup LUT entry (ToT 0-63) for kAdcLutData
+  constant kAdcLutData            : LocalAddressType := x"190"; -- W/R, [25:0], [9:0] minADC, [25:16] maxADC of entry kAdcLutAddr. Each byte write updates the entry
 
   end package defStrDaqRayraw;

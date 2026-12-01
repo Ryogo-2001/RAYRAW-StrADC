@@ -1,5 +1,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 library mylib;
 use mylib.defDataBusAbst.all;
@@ -25,6 +26,34 @@ package defADC is
 
   -- sub-frame payload --
   constant kPosSfpAdc       : std_logic_vector(kPosSfhChannel'low-1  downto kPosSfhChannel'low  -40) := (others => '0');
+
+  -- Pileup LUT (entry = maxADC * 1024 + minADC, [9:0] minADC, [19:10] maxADC) --
+  constant kPileupLutDepth  : integer := 64;
+  subtype PileupLutEntryType is std_logic_vector(19 downto 0);
+  type PileupLutType is array (0 to kPileupLutDepth-1) of PileupLutEntryType;
+  constant kDefaultPileupLut : PileupLutType := (
+    1  => std_logic_vector(to_unsigned(544*1024 + 524, 20)),
+    2  => std_logic_vector(to_unsigned(546*1024 + 526, 20)),
+    3  => std_logic_vector(to_unsigned(549*1024 + 529, 20)),
+    4  => std_logic_vector(to_unsigned(544*1024 + 524, 20)),
+    5  => std_logic_vector(to_unsigned(551*1024 + 531, 20)),
+    6  => std_logic_vector(to_unsigned(551*1024 + 531, 20)),
+    7  => std_logic_vector(to_unsigned(552*1024 + 532, 20)),
+    8  => std_logic_vector(to_unsigned(559*1024 + 539, 20)),
+    9  => std_logic_vector(to_unsigned(564*1024 + 544, 20)),
+    10 => std_logic_vector(to_unsigned(574*1024 + 554, 20)),
+    11 => std_logic_vector(to_unsigned(597*1024 + 547, 20)),
+    12 => std_logic_vector(to_unsigned(604*1024 + 564, 20)),
+    13 => std_logic_vector(to_unsigned(631*1024 + 571, 20)),
+    14 => std_logic_vector(to_unsigned(651*1024 + 589, 20)),
+    15 => std_logic_vector(to_unsigned(693*1024 + 601, 20)),
+    16 => std_logic_vector(to_unsigned(739*1024 + 627, 20)),
+    17 => std_logic_vector(to_unsigned(800*1024 + 656, 20)),
+    18 => std_logic_vector(to_unsigned(870*1024 + 702, 20)),
+    19 => std_logic_vector(to_unsigned(928*1024 + 769, 20)),
+    20 => std_logic_vector(to_unsigned(916*1024 + 845, 20)),
+    others => std_logic_vector(to_unsigned(0*1024 + 1023, 20))
+  );
 
   -- CADC data structure --
 --  constant kPosChannel  : std_logic_vector(kPosHbdDataType'low-1 downto kPosHbdDataType'low -5)  := (others => '0');
