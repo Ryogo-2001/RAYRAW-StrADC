@@ -38,6 +38,9 @@ entity ODPBlockADC is
     polBLSuppressor : in  std_logic;
     thBLSuppressor  : in  std_logic_vector(kNumAdcBit-1 downto 0);
     baselineBLSuppressor : in  std_logic_vector(kNumAdcBit-1 downto 0);
+    applyBlsConfig  : in  std_logic;
+    preSamples      : in  unsigned(3 downto 0);
+    postSamples     : in  unsigned(3 downto 0);
 
     -- Data flow control --
     daqOn           : in  std_logic;
@@ -83,6 +86,9 @@ architecture RTL of ODPBlockADC is
 
   -- System --
   signal sync_reset    : std_logic;
+  signal bls_srst      : std_logic := '1';
+  signal pre_samples   : unsigned(3 downto 0) := to_unsigned(2, 4);
+  signal post_samples  : unsigned(3 downto 0) := to_unsigned(4, 4);
   signal daq_off_reset : std_logic;
 
   -- Signal decralation ---------------------------------------------
@@ -241,6 +247,15 @@ begin
       );
 
   -- Heartbeat frame definition ------------------------------------------------
+  u_bls_config : process(sysClk)
+  begin
+    if rising_edge(sysClk) then
+      bls_srst     <= sync_reset or applyBlsConfig;
+      pre_samples  <= preSamples;
+      post_samples <= postSamples;
+    end if;
+  end process;
+
   gen_adcdata : for i in 0 to kNumInput-1 generate
   begin
     -- BL suppression + pileup detection + data selection -----------------------
@@ -255,12 +270,14 @@ begin
       )
       port map(
         -- system --
-        srst        => sync_reset,
+        srst        => bls_srst,
         clk         => sysClk,
         enUnit      => enBLSuppressor,
         polarityIn  => polBLSuppressor,
         thresholdIn => thBLSuppressor,
         baselineIn  => baselineBLSuppressor,
+        preSamplesIn  => pre_samples,
+        postSamplesIn => post_samples,
         hbCount     => hbCount,
 
         -- Data In --

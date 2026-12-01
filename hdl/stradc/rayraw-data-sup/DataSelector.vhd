@@ -14,7 +14,7 @@ entity DataSelector is
     kWidthAdcData  : integer := 10;
     kWidthIntegral : integer := 32;
     kMaxBufWords   : integer := 256;
-    kPreSamples    : integer range 1 to 15 := 2;
+    kMaxPreSamples : integer range 1 to 15 := 15;
     kClkPerWord    : integer range 1 to 64 := 5;
     kEvQueueDepth  : integer range 2 to 16 := 4;
     kHbdTimeout    : integer := 8192;
@@ -23,6 +23,7 @@ entity DataSelector is
   port (
     clk            : in  std_logic;
     srst           : in  std_logic;
+    preSamplesIn   : in  unsigned(3 downto 0);
 
     -- data in (ADC)
     raw_validIn    : in  std_logic;
@@ -119,13 +120,13 @@ architecture Behavioral of DataSelector is
   signal gen_words    : unsigned(kPosHbdGenSize'length-4 downto 0) := (others => '0');
 
   -- HBD delay
-  constant kHbdDelay : integer := kPreSamples * kClkPerWord + 2;
-  signal valid_shift : std_logic_vector(kHbdDelay-1 downto 0) := (others => '0');
-  type t_data_shift is array (0 to kHbdDelay-1) of std_logic_vector(63 downto 0);
-  signal data_shift  : t_data_shift := (others => (others => '0'));
+  constant kMaxHbdDelay : integer := kMaxPreSamples * kClkPerWord + 2;
+  signal hbd_tap     : integer range 0 to kMaxHbdDelay-1 := kClkPerWord + 1;
+  signal valid_shift : std_logic_vector(kMaxHbdDelay-1 downto 0) := (others => '0');
+  signal hbd_hold    : std_logic_vector(63 downto 0) := (others => '0');
 
-  signal daq_shift   : std_logic_vector(kHbdDelay downto 0) := (others => '0');
-  signal thr_shift   : std_logic_vector(kHbdDelay downto 0) := (others => '0');
+  signal daq_shift   : std_logic_vector(kMaxHbdDelay downto 0) := (others => '0');
+  signal thr_shift   : std_logic_vector(kMaxHbdDelay downto 0) := (others => '0');
   signal daq_al      : std_logic;
   signal thr_al      : std_logic;
 
@@ -171,31 +172,29 @@ begin
   u_hbd_delay : process(clk)
   begin
     if rising_edge(clk) then
+      if preSamplesIn = 0 then
+        hbd_tap <= kClkPerWord + 1;
+      elsif to_integer(preSamplesIn) > kMaxPreSamples then
+        hbd_tap <= kMaxPreSamples * kClkPerWord + 1;
+      else
+        hbd_tap <= to_integer(preSamplesIn) * kClkPerWord + 1;
+      end if;
+
       if srst = '1' then
         valid_shift <= (others => '0');
-        data_shift  <= (others => (others => '0'));
-        daq_shift   <= (others => '0');
-        thr_shift   <= (others => '0');
       else
-        valid_shift(0) <= validDelimiter;
-        data_shift(0)  <= dInDelimiter;
-        daq_shift(0)   <= daqOn;
-        thr_shift(0)   <= hbfThrottlingOn;
-        -- shift process
-        for i in 1 to kHbdDelay-1 loop
-          valid_shift(i) <= valid_shift(i-1);
-          data_shift(i)  <= data_shift(i-1);
-        end loop;
-        for i in 1 to kHbdDelay loop
-          daq_shift(i) <= daq_shift(i-1);
-          thr_shift(i) <= thr_shift(i-1);
-        end loop;
+        valid_shift <= valid_shift(kMaxHbdDelay-2 downto 0) & validDelimiter;
+      end if;
+      daq_shift   <= daq_shift(kMaxHbdDelay-1 downto 0) & daqOn;
+      thr_shift   <= thr_shift(kMaxHbdDelay-1 downto 0) & hbfThrottlingOn;
+      if validDelimiter = '1' and valid_shift(0) = '0' and srst = '0' then
+        hbd_hold <= dInDelimiter;
       end if;
     end if;
   end process;
 
-  daq_al <= daq_shift(kHbdDelay-1) when signBit = '0' else daq_shift(kHbdDelay);
-  thr_al <= thr_shift(kHbdDelay-1) when signBit = '0' else thr_shift(kHbdDelay);
+  daq_al <= daq_shift(hbd_tap) when signBit = '0' else daq_shift(hbd_tap+1);
+  thr_al <= thr_shift(hbd_tap) when signBit = '0' else thr_shift(hbd_tap+1);
   daq_fs <= daq_shift(kFsHbdDelay-1) when signBit = '0' else daq_shift(kFsHbdDelay);
   thr_fs <= thr_shift(kFsHbdDelay-1) when signBit = '0' else thr_shift(kFsHbdDelay);
 
@@ -325,7 +324,7 @@ begin
 
           if valid_shift(kFsHbdDelay-1) = '1' and req_hbd = '0' and fs_hbd_step = '0' then
             req_hbd      <= '1';
-            reg_hbd_data <= data_shift(kFsHbdDelay-1);
+            reg_hbd_data <= hbd_hold;
             reg_hbd_daq  <= daq_fs;
           end if;
 
@@ -497,9 +496,9 @@ begin
         end if;
         q_cnt <= q_cnt + v_push - v_pop;
 
-        if valid_shift(kHbdDelay-1) = '1' and req_hbd = '0' then
+        if valid_shift(hbd_tap) = '1' and req_hbd = '0' then
           req_hbd      <= '1';
-          reg_hbd_data <= data_shift(kHbdDelay-1);
+          reg_hbd_data <= hbd_hold;
           reg_hbd_daq  <= daq_al;
           hbd_wait     <= q_cnt + v_push - v_pop;
         elsif req_hbd = '1' and v_pop = 1 and hbd_wait > 0 then

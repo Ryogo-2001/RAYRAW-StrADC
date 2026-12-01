@@ -157,6 +157,8 @@ architecture RTL of StrDaqRayraw is
   signal reg_bls_baseline : std_logic_vector(kNumAdcBit-1 downto 0);
 
   signal reg_adc_ctrl     : std_logic_vector(7 downto 0);
+  signal reg_adc_prepost  : std_logic_vector(15 downto 0);
+  signal adc_prepost_act  : std_logic_vector(15 downto 0);
   signal adc_is_ready     : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal adc_bitslip_err  : std_logic_vector(kNumAsicBlock-1 downto 0);
   signal adc_read_ready   : std_logic_vector(kNumAsicBlock-1 downto 0);
@@ -171,6 +173,7 @@ architecture RTL of StrDaqRayraw is
   -- overwrites them over RBCP (kRegBls/kThBls/kBaselineBls).
   constant kDefaultRegBls      : std_logic_vector(kWidthBls-1 downto 0)  := (kIndexEnBls => '1', kIndexBlsPol => '1', others => '0');
   constant kDefaultThBls       : std_logic_vector(kNumAdcBit-1 downto 0) := std_logic_vector(to_unsigned(600, kNumAdcBit));
+  constant kDefaultAdcPrePost  : std_logic_vector(15 downto 0) := x"0402";
   constant kDefaultBaselineBls : std_logic_vector(kNumAdcBit-1 downto 0) := std_logic_vector(to_unsigned(500, kNumAdcBit));
 
   -- Vital --------------------------------------------------------
@@ -485,6 +488,9 @@ begin
 
     -- ADC status --
     clrAdcStatus    => reg_adc_ctrl(kIndexClrAdcStatus),
+    applyBlsConfig  => reg_adc_ctrl(kIndexApplyBls),
+    preSamples      => unsigned(adc_prepost_act(3 downto 0)),
+    postSamples     => unsigned(adc_prepost_act(11 downto 8)),
     adcIsReady      => adc_is_ready,
     adcBitslipErr   => adc_bitslip_err,
     adcReadReady    => adc_read_ready,
@@ -709,6 +715,23 @@ begin
 
 
 
+  u_prepost : process(clk)
+  begin
+    if(clk'event and clk = '1') then
+      if(sync_reset = '1') then
+        adc_prepost_act <= kDefaultAdcPrePost;
+      elsif(reg_adc_ctrl(kIndexApplyBls) = '1') then
+        adc_prepost_act <= (others => '0');
+        if(reg_adc_prepost(3 downto 0) = "0000") then
+          adc_prepost_act(3 downto 0) <= "0001";
+        else
+          adc_prepost_act(3 downto 0) <= reg_adc_prepost(3 downto 0);
+        end if;
+        adc_prepost_act(11 downto 8) <= reg_adc_prepost(11 downto 8);
+      end if;
+    end if;
+  end process;
+
   -- bus process -------------------------------------------------------------
   u_BusProcess : process(clk)
   begin
@@ -735,6 +758,7 @@ begin
         reg_self_recovery_mode    <= '0';
 
         reg_adc_ctrl      <= (others => '0');
+        reg_adc_prepost   <= kDefaultAdcPrePost;
 
         state_lbus        <= Init;
       else
@@ -874,6 +898,16 @@ begin
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcCtrl(kNonMultiByte'range)) then
               reg_adc_ctrl  <= dataLocalBusIn;
 
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcPrePost(kNonMultiByte'range)) then
+              case addrLocalBus(kMultiByte'range) is
+                when k1stByte =>
+                  reg_adc_prepost(7 downto 0)   <= dataLocalBusIn;
+                when k2ndByte =>
+                  reg_adc_prepost(15 downto 8)  <= dataLocalBusIn;
+                when others =>
+                  null;
+              end case;
+
             else
               null;
             end if;
@@ -981,6 +1015,16 @@ begin
 
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcCtrl(kNonMultiByte'range)) then
               dataLocalBusOut <= reg_adc_ctrl;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcPrePost(kNonMultiByte'range)) then
+              case addrLocalBus(kMultiByte'range) is
+                when k1stByte =>
+                  dataLocalBusOut <= adc_prepost_act(7 downto 0);
+                when k2ndByte =>
+                  dataLocalBusOut <= adc_prepost_act(15 downto 8);
+                when others =>
+                  dataLocalBusOut <= (others => '0');
+              end case;
 
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcStatus(kNonMultiByte'range)) then
               case addrLocalBus(kMultiByte'range) is

@@ -80,3 +80,20 @@ Heartbeat delimiter words (`0x1C`, `0x1E`) are unchanged.
 
 Full-stream mode (BLS disabled) emits Payload words only, with no Head/Trail.
 A raw event is Head, Payload..., Trail. A summary event is Head (bit39 = 1), one Payload (integral), Trail (ToT/peak).
+
+# Run-time BLS settings (pre/post samples)
+| Register | Address | Width | Description |
+|----------|---------|-------|-------------|
+| `kAdcCtrl` bit3 | 0x10F0_0000 | 1 | Apply BLS config (level type). While 1, all 32 `SimpleBLSuppressorTop` are held in sync reset and take the new pre/post values. Bits 0-2 unchanged. |
+| `kAdcPrePost` | 0x1170_0000 | 16 | [3:0] pre-samples (1-15 ADC words), [11:8] post-samples (0-15 words). Default 0x0402. Pre = 0 is clamped to 1. Read returns the value in use (after apply). |
+
+One ADC word = 3 valid samples. A raw event is pre + 1 + post words long (longer while the signal stays above threshold),
+and the first sample above threshold is at sample index 3 x pre.
+Apply while the DAQ is stopped: the ADC channels send no data and no heartbeat delimiter while the apply bit is 1.
+
+```
+write_register 192.168.11.101 11700000 0504 2   # pre 4 words, post 5 words
+write_register 192.168.11.101 10f00000 8 1      # apply (holds BLS in reset)
+write_register 192.168.11.101 10f00000 0 1
+read_register  192.168.11.101 11700000 2        # 0x0504 = value in use
+```

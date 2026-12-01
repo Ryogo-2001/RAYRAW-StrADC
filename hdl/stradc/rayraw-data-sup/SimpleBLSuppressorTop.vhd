@@ -15,8 +15,7 @@ entity SimpleBLSuppressorTop is
     kNumFsModeWords   : integer := 256;
     kValidNumSample   : integer := 3;
 
-    kPreSamples       : integer range 1 to 15 := 2;
-    kPostSamples      : integer range 0 to 15 := 4;
+    kMaxPreSamples    : integer range 1 to 15 := 15;
     kClkPerWord       : integer range 1 to 64 := 5;
 
     kSatValue         : integer := 1023;
@@ -35,6 +34,8 @@ entity SimpleBLSuppressorTop is
     polarityIn        : in  std_logic;
     thresholdIn       : in  std_logic_vector(kWidthAdcData-1 downto 0);
     baselineIn        : in  std_logic_vector(kWidthAdcData-1 downto 0);
+    preSamplesIn      : in  unsigned(3 downto 0) := to_unsigned(2, 4);
+    postSamplesIn     : in  unsigned(3 downto 0) := to_unsigned(4, 4);
 
     -- time stamp--
     hbCount           : in  std_logic_vector(kWidthStrHbc-1 downto 0);
@@ -124,8 +125,7 @@ begin
       kNumSample      => kNumSample,
       kWidthAdcData   => kWidthAdcData,
       kNumFsModeWords => kNumFsModeWords,
-      kPreSamples     => kPreSamples,
-      kPostSamples    => kPostSamples,
+      kMaxPreSamples  => kMaxPreSamples,
       kMaxPayloadWords => kMaxBufWords/2 - 2,
       enDEBUG         => enDEBUG
     )
@@ -133,6 +133,8 @@ begin
       srst        => srst,
       clk         => clk,
       enUnit      => enUnit,
+      preSamplesIn  => preSamplesIn,
+      postSamplesIn => postSamplesIn,
       polarityIn  => polarityIn,
       thresholdIn => thresholdIn,
       hbCount     => hbCount,
@@ -280,13 +282,14 @@ begin
       kWidthAdcData  => kWidthAdcData,
       kWidthIntegral => kWidthIntegral,
       kMaxBufWords   => kMaxBufWords,
-      kPreSamples    => kPreSamples,
+      kMaxPreSamples => kMaxPreSamples,
       kClkPerWord    => kClkPerWord,
       kChannel       => kChannel
     )
     port map (
       clk            => clk,
       srst           => srst,
+      preSamplesIn   => preSamplesIn,
 
       -- data in (ADC)
       raw_validIn    => supp_validOut,

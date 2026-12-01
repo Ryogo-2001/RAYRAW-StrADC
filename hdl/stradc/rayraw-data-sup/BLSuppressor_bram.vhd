@@ -15,8 +15,7 @@ entity BLSuppressor_bram is
     kWidthAdcData     : integer := 10;
     kNumFsModeWords   : integer := 256;
     
-    kPreSamples       : integer range 1 to 15 := 2;  
-    kPostSamples      : integer range 0 to 15 := 4;  
+    kMaxPreSamples    : integer range 1 to 15 := 15;
     kMaxPayloadWords  : integer := 254;
     
     enDEBUG           : boolean := false
@@ -27,6 +26,8 @@ entity BLSuppressor_bram is
     enUnit            : in  std_logic;
     polarityIn        : in  std_logic;
     thresholdIn       : in  std_logic_vector(kWidthAdcData-1 downto 0);
+    preSamplesIn      : in  unsigned(3 downto 0);
+    postSamplesIn     : in  unsigned(3 downto 0);
 
     -- hbcount
     hbCount           : in std_logic_vector(15 downto 0);
@@ -74,7 +75,9 @@ architecture BRAM_Based of BLSuppressor_bram is
   -- Logic Control Flags & Counters
   signal is_active    : std_logic := '0';
   signal post_counter : integer range 0 to 63 := 0;
-  signal warm_count   : integer range 0 to kPreSamples := 0;
+  signal warm_count   : integer range 0 to kMaxPreSamples := 0;
+  signal pre_num      : integer range 1 to kMaxPreSamples := 1;
+  signal post_num     : integer range 0 to 15 := 0;
 
   constant kWidthCounter : integer := integer(ceil(log2(real(kNumFsModeWords))));
   signal fs_counter      : unsigned(kWidthCounter-1 downto 0) := (others => '0');
@@ -114,6 +117,20 @@ begin
   end process;
 
   pulse_detect <= or_reduce(judge_flag);
+
+  u_prepost : process(clk)
+  begin
+    if rising_edge(clk) then
+      if preSamplesIn = 0 then
+        pre_num <= 1;
+      elsif to_integer(preSamplesIn) > kMaxPreSamples then
+        pre_num <= kMaxPreSamples;
+      else
+        pre_num <= to_integer(preSamplesIn);
+      end if;
+      post_num <= to_integer(postSamplesIn);
+    end if;
+  end process;
 
 
   -- BRAM Process 
@@ -167,7 +184,7 @@ begin
 
           if validIn = '1' then
 
-            if warm_count < kPreSamples then
+            if warm_count < pre_num then
               warm_count <= warm_count + 1;
             end if;
 
@@ -187,7 +204,7 @@ begin
 
             elsif is_active = '0' then
               -- IDLE
-              if pulse_detect = '1' and warm_count = kPreSamples then
+              if pulse_detect = '1' and warm_count = pre_num then
                 is_active    <= '1';
                 ctrl_valid   <= '1';
                 ctrl_type    <= kCTypeSfHead;
@@ -195,22 +212,22 @@ begin
                 -- not use
                 --ctrl_dout    <= (others => '1'); 
                 -- hdcount main Header
-                ctrl_dout    <= x"000000" & hb_delay_line(kPreSamples - 1);
+                ctrl_dout    <= x"000000" & hb_delay_line(pre_num - 1);
                 
-                post_counter <= kPreSamples + kPostSamples + 1; 
+                post_counter <= pre_num + post_num + 1; 
                 size_count   <= 0;
 
-                if addr_w >= kPreSamples then
-                  addr_r <= addr_w - kPreSamples;
+                if addr_w >= pre_num then
+                  addr_r <= addr_w - pre_num;
                 else
-                  addr_r <= kRamDepth - (kPreSamples - addr_w);
+                  addr_r <= kRamDepth - (pre_num - addr_w);
                 end if;
               end if;
 
             else
               -- ACTIVE
               if pulse_detect = '1' then
-                post_counter <= kPreSamples + kPostSamples + 1;
+                post_counter <= pre_num + post_num + 1;
               end if;
 
               if (post_counter > 0 or pulse_detect = '1') and size_count < kMaxPayloadWords then

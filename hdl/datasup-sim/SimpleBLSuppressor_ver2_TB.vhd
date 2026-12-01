@@ -136,8 +136,7 @@ begin
       kNumSample      => kNumSample,
       kWidthAdcData   => kAdcWidthData,
       kNumFsModeWords => 256,
-      kPreSamples     => 2,
-      kPostSamples    => 4,
+      kMaxPreSamples  => 15,
       enDEBUG         => false
     )
     port map(
@@ -146,6 +145,8 @@ begin
       enUnit      => '1', 
       polarityIn  => '1',
       thresholdIn => std_logic_vector(to_unsigned(530, kAdcWidthData)),
+      preSamplesIn  => to_unsigned(2, 4),
+      postSamplesIn => to_unsigned(4, 4),
       hbCount     => hbCount,
       validIn     => validIn,
       dIn         => dIn,
@@ -245,13 +246,14 @@ begin
       kWidthAdcData  => kAdcWidthData,
       kWidthIntegral => kWidthIntegral,
       kMaxBufWords   => 256,
-      kPreSamples    => 2,
+      kMaxPreSamples => 15,
       kClkPerWord    => 5,
       kChannel       => kTbChannel
     )
     port map(
       clk            => clk,
       srst           => srst,
+      preSamplesIn   => to_unsigned(2, 4),
 
       -- data in
       raw_validIn    => supp_validOut,
