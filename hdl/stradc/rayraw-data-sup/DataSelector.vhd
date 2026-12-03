@@ -29,6 +29,7 @@ entity DataSelector is
     raw_validIn    : in  std_logic;
     raw_dIn        : in  std_logic_vector(kNumSample*kWidthAdcData-1 downto 0);
     raw_typeIn     : in  std_logic_vector(kWidthAdcSFType-1 downto 0);
+    raw_xtimeIn    : in  std_logic_vector(15 downto 0) := (others => '0');
 
     -- data in 
     intg_val       : in  std_logic_vector(kWidthIntegral-1 downto 0);
@@ -48,6 +49,7 @@ entity DataSelector is
     triggerGate     : in  std_logic := '1';
     signBit         : in  std_logic := '0';
     fullStream      : in  std_logic := '0';
+    sumMode         : in  std_logic := '0';
     timeoutErr      : out std_logic;
 
     -- Data out
@@ -93,8 +95,8 @@ architecture Behavioral of DataSelector is
   signal q_intg     : t_intg_q;
   signal q_tot      : t_intg_q;
   signal q_peak     : t_peak_q;
-  type t_hdata_q is array (0 to kEvQueueDepth-1) of std_logic_vector(kWidthBus-1 downto 0);
-  signal q_hdata    : t_hdata_q;
+  type t_xtime_q is array (0 to kEvQueueDepth-1) of std_logic_vector(15 downto 0);
+  signal q_xtime    : t_xtime_q;
   signal q_keep     : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
   signal q_raw      : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
   signal q_ovf      : std_logic_vector(kEvQueueDepth-1 downto 0) := (others => '0');
@@ -107,7 +109,7 @@ architecture Behavioral of DataSelector is
   signal fill_slot  : integer range 0 to kEvQueueDepth-1 := 0;
   signal fill_en    : std_logic := '0';
 
-  type t_state is (sIdle, sRaw, sSumPay, sSum, sHbd);
+  type t_state is (sIdle, sRaw, sSumTP, sHbd);
   signal state        : t_state := sIdle;
   signal req_hbd      : std_logic := '0';
   signal reg_hbd_data : std_logic_vector(63 downto 0);
@@ -350,7 +352,7 @@ begin
             if q_full = '0' and space_full = '0' then
               v_push := 1;
               q_start(q_tail) <= wr_ptr;
-              q_hdata(q_tail) <= raw_dIn;
+              q_xtime(q_tail) <= raw_xtimeIn;
               q_keep(q_tail)  <= daq_al and (not thr_al) and triggerGate;
               q_ovf(q_tail)   <= '0';
               q_rdy(q_tail)   <= '0';
@@ -423,24 +425,19 @@ begin
                 state      <= sRaw;
               else
                 validOut           <= '1';
-                dOut(63 downto 58) <= kDatatypeAdcHead;
+                dOut(63 downto 58) <= kDatatypeAdcSum;
                 dOut(kPosSfhChannel'range) <= kChannelBits;
-                dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
-                dOut(39 downto 0)  <= q_hdata(q_head);
-                dOut(39)           <= '1';
+                dOut(kPosSfhChannel'low-1 downto 48) <= (others => '0');
+                dOut(47 downto 32) <= q_xtime(q_head);
+                dOut(31 downto 0)  <= std_logic_vector(resize(signed(q_intg(q_head)), 32));
                 gen_words          <= gen_words + 1;
-                state              <= sSumPay;
+                if sumMode = '1' then
+                  state            <= sSumTP;
+                else
+                  v_pop            := 1;
+                end if;
               end if;
             end if;
-
-          when sSumPay =>
-            validOut           <= '1';
-            dOut(63 downto 58) <= kDatatypeAdcData;
-            dOut(kPosSfhChannel'range) <= kChannelBits;
-            dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
-            dOut(39 downto 0)  <= q_intg(q_head) & x"00";
-            gen_words          <= gen_words + 1;
-            state              <= sSum;
 
           when sRaw =>
             raw_count <= raw_count + 1;
@@ -467,9 +464,9 @@ begin
               gen_words          <= gen_words + 1;
             end if;
 
-          when sSum =>
+          when sSumTP =>
             validOut           <= '1';
-            dOut(63 downto 58) <= kDatatypeAdcTrail;
+            dOut(63 downto 58) <= kDatatypeAdcSumTP;
             dOut(kPosSfhChannel'range) <= kChannelBits;
             dOut(kPosSfhChannel'low-1 downto 40) <= (others => '0');
             dOut(39 downto 0)  <= q_tot(q_head)(29 downto 0) & q_peak(q_head);

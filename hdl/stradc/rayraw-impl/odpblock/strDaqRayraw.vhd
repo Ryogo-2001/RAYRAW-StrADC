@@ -159,6 +159,8 @@ architecture RTL of StrDaqRayraw is
   signal reg_adc_ctrl     : std_logic_vector(7 downto 0);
   signal reg_adc_prepost  : std_logic_vector(15 downto 0);
   signal adc_prepost_act  : std_logic_vector(15 downto 0);
+  signal reg_adc_summode  : std_logic;
+  signal adc_summode_act  : std_logic;
   signal reg_lut_addr     : std_logic_vector(5 downto 0);
   signal bus_lut_we       : std_logic;
   signal bus_lut_data     : PileupLutEntryType;
@@ -501,6 +503,7 @@ begin
     applyBlsConfig  => reg_adc_ctrl(kIndexApplyBls),
     preSamples      => unsigned(adc_prepost_act(3 downto 0)),
     postSamples     => unsigned(adc_prepost_act(11 downto 8)),
+    sumMode         => adc_summode_act,
     pileupLutWe     => lut_we,
     pileupLutAddr   => lut_waddr,
     pileupLutData   => lut_wdata,
@@ -733,6 +736,7 @@ begin
     if(clk'event and clk = '1') then
       if(sync_reset = '1') then
         adc_prepost_act <= kDefaultAdcPrePost;
+        adc_summode_act <= '0';
       elsif(reg_adc_ctrl(kIndexApplyBls) = '1') then
         adc_prepost_act <= (others => '0');
         if(reg_adc_prepost(3 downto 0) = "0000") then
@@ -741,6 +745,7 @@ begin
           adc_prepost_act(3 downto 0) <= reg_adc_prepost(3 downto 0);
         end if;
         adc_prepost_act(11 downto 8) <= reg_adc_prepost(11 downto 8);
+        adc_summode_act <= reg_adc_summode;
       end if;
     end if;
   end process;
@@ -800,6 +805,7 @@ begin
 
         reg_adc_ctrl      <= (others => '0');
         reg_adc_prepost   <= kDefaultAdcPrePost;
+        reg_adc_summode   <= '0';
         reg_lut_addr      <= (others => '0');
         bus_lut_we        <= '0';
 
@@ -952,6 +958,9 @@ begin
                   null;
               end case;
 
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcSumMode(kNonMultiByte'range)) then
+              reg_adc_summode <= dataLocalBusIn(0);
+
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutAddr(kNonMultiByte'range)) then
               reg_lut_addr  <= dataLocalBusIn(5 downto 0);
 
@@ -1090,6 +1099,9 @@ begin
                 when others =>
                   dataLocalBusOut <= (others => '0');
               end case;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcSumMode(kNonMultiByte'range)) then
+              dataLocalBusOut <= (0 => adc_summode_act, others => '0');
 
             elsif(addrLocalBus(kNonMultiByte'range) = kAdcLutAddr(kNonMultiByte'range)) then
               dataLocalBusOut <= "00" & reg_lut_addr;

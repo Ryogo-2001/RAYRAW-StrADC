@@ -41,7 +41,7 @@ package defStrDaqRayraw is
 
   constant kSelfRecoveryMode      : LocalAddressType := x"0D0"; -- W/R, [0:0], Activate self recovery mode
 
-  constant kAdcCtrl               : LocalAddressType := x"0F0"; -- W/R, [3:0], ADC receiver control (0: rstAdc, 1: rstAdcCycle, 2: clear status, 3: apply BLS config)
+  constant kAdcCtrl               : LocalAddressType := x"0F0"; -- W/R, [3:0], ADC receiver control (0: rstAdc, 1: rstAdcCycle, 2: clear status, 3: apply BLS config: pre/post, summary mode)
   constant kIndexRstAdc           : integer:= 0;
   constant kIndexRstAdcCycle      : integer:= 1;
   constant kIndexClrAdcStatus     : integer:= 2;
@@ -55,5 +55,6 @@ package defStrDaqRayraw is
   constant kAdcPrePost            : LocalAddressType := x"170"; -- W/R, [15:0], [3:0] pre-samples (1-15 ADC words), [11:8] post-samples (0-15 words). Applied by kAdcCtrl bit3, read returns the value in use
   constant kAdcLutAddr            : LocalAddressType := x"180"; -- W/R, [5:0], pileup LUT entry (ToT 0-63) for kAdcLutData
   constant kAdcLutData            : LocalAddressType := x"190"; -- W/R, [25:0], [9:0] minADC, [25:16] maxADC of entry kAdcLutAddr. Each byte write updates the entry
+  constant kAdcSumMode            : LocalAddressType := x"1A0"; -- W/R, [0], summary event format: 0 = 1 word (0x09), 1 = 2 words (0x09 + 0x0F). Applied by kAdcCtrl bit3, read returns the value in use
 
   end package defStrDaqRayraw;

@@ -69,22 +69,50 @@ Setting `reset_vio` = 1 from Vivado still holds the receiver in reset.
 `kAdcCtrl` (0x10F0_0000, level type): bit0 rstAdc, bit1 rstAdcCycle, bit2 clear status registers.
 
 # ADC word format
-Every ADC word is 64 bits. Bits [57:53] carry the channel number (0-31, `kPosSfhChannel`), bits [52:40] are 0.
+Every ADC word is 64 bits. Bits [57:53] carry the channel number (0-31, `kPosSfhChannel`).
 Heartbeat delimiter words (`0x1C`, `0x1E`) are unchanged.
 
+## Waveform (raw) events and full-stream
 | Word | [63:58] | [57:53] | [52:40] | [39:0] |
 |------|---------|---------|---------|--------|
-| Head    | `0x0E` | channel | 0 | raw: event header (bit39 = 0); summary: event header with bit39 = 1 |
-| Payload | `0x08` | channel | 0 | raw: 4 samples x 10 bit; summary: integral [39:8], 0 [7:0]; full-stream (BLS off): 4 samples x 10 bit |
-| Trail   | `0x0A` | channel | 0 | raw: event trailer; summary: ToT [39:10], peak [9:0] |
+| Head    | `0x0E` | channel | 0 | event header, [15:0] hbCount of the first word in the window; bit39 = 0 (reserved) |
+| Payload | `0x08` | channel | 0 | 4 samples x 10 bit |
+| Trail   | `0x0A` | channel | 0 | event trailer, [15:0] hbCount of the last data word |
 
+A raw event (saturated, outside the pileup LUT) is Head, Payload..., Trail.
 Full-stream mode (BLS disabled) emits Payload words only, with no Head/Trail.
-A raw event is Head, Payload..., Trail. A summary event is Head (bit39 = 1), one Payload (integral), Trail (ToT/peak).
+
+## Summary events (inside the pileup LUT)
+Summary events are no longer Head/Payload/Trail. The 3-word summary format was removed.
+A summary event is one `0x09` word (mode 0, default) or a `0x09` word directly followed by a `0x0F` word of the same channel (mode 1),
+selected by `kAdcSumMode`. Words of other channels may be interleaved by the merger; pair them by channel.
+
+| Word | [63:58] | [57:53] | [52:48] | [47:32] | [31:0] |
+|------|---------|---------|---------|---------|--------|
+| ADC Sum | `0x09` | channel | 0 | hbCount (8 ns) of the word in which the signal first crossed the BLS threshold | integral sum(sample - baseline), 32-bit two's complement |
+
+| Word | [63:58] | [57:53] | [52:40] | [39:10] | [9:0] |
+|------|---------|---------|---------|---------|-------|
+| ADC Sum ToT/Peak | `0x0F` | channel | 0 | ToT (number of samples >= threshold) | peak ADC |
+
+The time is the threshold-crossing word, not the window start, so it does not move when the pre-samples are changed.
+It is the raw Head time + pre-samples (in hbCount units of the word spacing).
+Bytes per summary event: 8 (mode 0) or 16 (mode 1), instead of 24 before.
+
+| Register | Address | Width | Description |
+|----------|---------|-------|-------------|
+| `kAdcSumMode` | 0x11A0_0000 | 1 | [0] summary event format: 0 = 1 word (`0x09`), 1 = 2 words (`0x09` + `0x0F`). Default 0. Applied by `kAdcCtrl` bit3 like `kAdcPrePost`. Read returns the value in use. |
+
+```
+write_register 192.168.11.101 11a00000 1 1   # 2-word summary
+write_register 192.168.11.101 10f00000 8 1   # apply
+write_register 192.168.11.101 10f00000 0 1
+```
 
 # Run-time BLS settings (pre/post samples)
 | Register | Address | Width | Description |
 |----------|---------|-------|-------------|
-| `kAdcCtrl` bit3 | 0x10F0_0000 | 1 | Apply BLS config (level type). While 1, all 32 `SimpleBLSuppressorTop` are held in sync reset and take the new pre/post values. Bits 0-2 unchanged. |
+| `kAdcCtrl` bit3 | 0x10F0_0000 | 1 | Apply BLS config (level type). While 1, all 32 `SimpleBLSuppressorTop` are held in sync reset and take the new pre/post values and summary mode (`kAdcSumMode`). Bits 0-2 unchanged. |
 | `kAdcPrePost` | 0x1170_0000 | 16 | [3:0] pre-samples (1-15 ADC words), [11:8] post-samples (0-15 words). Default 0x0402. Pre = 0 is clamped to 1. Read returns the value in use (after apply). |
 
 One ADC word = 3 valid samples. A raw event is pre + 1 + post words long (longer while the signal stays above threshold),

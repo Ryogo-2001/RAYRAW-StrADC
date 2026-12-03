@@ -27,6 +27,10 @@ package defADC is
   -- sub-frame payload --
   constant kPosSfpAdc       : std_logic_vector(kPosSfhChannel'low-1  downto kPosSfhChannel'low  -40) := (others => '0');
 
+  -- ADC summary words --
+  constant kDatatypeAdcSum   : std_logic_vector(kWidthDataType-1 downto 0) := "001001"; -- 0x09 ADC summary (time + integral)
+  constant kDatatypeAdcSumTP : std_logic_vector(kWidthDataType-1 downto 0) := "001111"; -- 0x0F ADC summary 2nd word (ToT + peak)
+
   -- Pileup LUT (entry = maxADC * 1024 + minADC, [9:0] minADC, [19:10] maxADC) --
   constant kPileupLutDepth  : integer := 64;
   subtype PileupLutEntryType is std_logic_vector(19 downto 0);

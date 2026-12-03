@@ -39,7 +39,8 @@ entity BLSuppressor_bram is
     -- Data Out  --
     validOut          : out std_logic; 
     dOut              : out std_logic_vector(kNumSample*kWidthAdcData-1 downto 0);
-    typeOut           : out std_logic_vector(kWidthAdcSFType-1 downto 0) 
+    typeOut           : out std_logic_vector(kWidthAdcSFType-1 downto 0);
+    xtimeOut          : out std_logic_vector(15 downto 0) 
   );
 end BLSuppressor_bram;
 
@@ -88,6 +89,7 @@ architecture BRAM_Based of BLSuppressor_bram is
   signal ctrl_use_ram  : std_logic := '0'; -- 1:Payload(BRAM), 0:Header/Trailer
   signal ctrl_dout     : std_logic_vector(kNumSample*kWidthAdcData-1 downto 0) := (others => '0');
   signal ctrl_type     : std_logic_vector(kWidthAdcSFType-1 downto 0) := (others => '0');
+  signal ctrl_xtime    : std_logic_vector(15 downto 0) := (others => '0');
 
 begin
 
@@ -213,6 +215,7 @@ begin
                 --ctrl_dout    <= (others => '1'); 
                 -- hdcount main Header
                 ctrl_dout    <= x"000000" & hb_delay_line(pre_num - 1);
+                ctrl_xtime   <= hbCount;
                 
                 post_counter <= pre_num + post_num + 1; 
                 size_count   <= 0;
@@ -277,11 +280,13 @@ u_out : process(clk)
         validOut <= '0';
         typeOut  <= (others => '0');
         dOut     <= (others => '0');
+        xtimeOut <= (others => '0');
       else
         validOut <= ctrl_valid;
         
         if ctrl_valid = '1' then
           typeOut  <= ctrl_type;
+          xtimeOut <= ctrl_xtime;
           
           if ctrl_use_ram = '1' then
             dOut <= ram_dout;  

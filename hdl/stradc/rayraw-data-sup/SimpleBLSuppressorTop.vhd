@@ -39,6 +39,7 @@ entity SimpleBLSuppressorTop is
     lutData           : in  PileupLutEntryType := (others => '0');
     preSamplesIn      : in  unsigned(3 downto 0) := to_unsigned(2, 4);
     postSamplesIn     : in  unsigned(3 downto 0) := to_unsigned(4, 4);
+    sumModeIn         : in  std_logic := '0';
 
     -- time stamp--
     hbCount           : in  std_logic_vector(kWidthStrHbc-1 downto 0);
@@ -88,6 +89,7 @@ architecture Behavioral of SimpleBLSuppressorTop is
   signal supp_validOut   : std_logic;
   signal supp_dOut       : std_logic_vector(kNumSample*kWidthAdcData-1 downto 0);
   signal supp_typeOut    : std_logic_vector(kWidthAdcSFType-1 downto 0);
+  signal supp_xtimeOut   : std_logic_vector(15 downto 0);
 
   constant kAdcMax       : integer := 2**kWidthAdcData - 1;
   signal norm_validOut   : std_logic;
@@ -145,7 +147,8 @@ begin
       dIn         => dIn,
       validOut    => supp_validOut,
       dOut        => supp_dOut,
-      typeOut     => supp_typeOut
+      typeOut     => supp_typeOut,
+      xtimeOut    => supp_xtimeOut
     );
 
   u_normalize : process(clk)
@@ -301,6 +304,7 @@ begin
       raw_validIn    => supp_validOut,
       raw_dIn        => supp_dOut,
       raw_typeIn     => supp_typeOut,
+      raw_xtimeIn    => supp_xtimeOut,
       intg_val       => intg_dOut,
       peak_val       => peak_dOut,
       tot_val        => tot_dOut,
@@ -317,6 +321,7 @@ begin
       triggerGate     => triggerGate,
       signBit         => signBit,
       fullStream      => not enUnit,
+      sumMode         => sumModeIn,
       timeoutErr      => dsTimeoutOut,
 
       -- dOut (64bit)
