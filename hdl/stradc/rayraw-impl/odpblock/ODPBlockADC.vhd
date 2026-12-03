@@ -76,6 +76,7 @@ entity ODPBlockADC is
     adcValidCount   : out std_logic_vector(31 downto 0);
     adcDsTimeout    : out std_logic_vector(kNumInput-1 downto 0);
     adcDsTimeoutCount : out std_logic_vector(31 downto 0);
+    adcFramePatt    : out std_logic_vector(kNumAdcBit*kNumAsicBlock-1 downto 0);
 
     -- Data Out --
     validOut        : out std_logic_vector(kNumInput-1 downto 0);
@@ -176,6 +177,7 @@ begin
       readReady     => adcReadReady,
       fifoRdCount   => adcFifoRdCount,
       clkAdcCount   => adcClkCount,
+      adcFramePatt  => adcFramePatt,
 
       -- Data Out --
       validOut      => valid_adc_data,

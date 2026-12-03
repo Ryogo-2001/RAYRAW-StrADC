@@ -33,6 +33,7 @@ entity RayrawStrAdcRO is
     readReady     : out std_logic_vector(kNumAsicBlock-1 downto 0);
     fifoRdCount   : out std_logic_vector(4*kNumAsicBlock-1 downto 0);
     clkAdcCount   : out std_logic_vector(16*kNumAsicBlock-1 downto 0);
+    adcFramePatt  : out std_logic_vector(kNumAdcBit*kNumAsicBlock-1 downto 0); -- De-serialized FRAME word per block (clkSys domain)
 
     -- Data Out --
     validOut      : out std_logic_vector(kNumAsicBlock-1 downto 0); -- FIFO output is valid
@@ -124,6 +125,17 @@ architecture RTL of RayrawStrAdcRO is
   signal clk_edge_count           : ClkCountType := (others => (others => '0'));
   signal clk_count_latch          : ClkCountType := (others => (others => '0'));
 
+  -- FRAME pattern monitor --
+  -- The FRAME lane carries the same 10-bit word every ADC cycle, so a
+  -- per-bit 2-FF synchronizer gives a usable snapshot in the clkSys domain.
+  type FrameAsicArray is array (integer range kNumAsicBlock-1 downto 0) of AdcDataType;
+  signal frame_out_adc            : FrameAsicArray;
+  signal frame_sync1              : FrameAsicArray;
+  signal frame_sync2              : FrameAsicArray;
+  attribute ASYNC_REG             : string;
+  attribute ASYNC_REG of frame_sync1 : signal is "TRUE";
+  attribute ASYNC_REG of frame_sync2 : signal is "TRUE";
+
 
   attribute mark_debug        : boolean;
   attribute mark_debug of rden_fifo      : signal is enDEBUG;
@@ -148,7 +160,18 @@ begin
     bitslipErrHold(i)                     <= sync_bitslip_err_hold(i)(kSyncLength-1);
     fifoRdCount(4*(i+1)-1 downto 4*i)     <= fifo_rd_count(i);
     clkAdcCount(16*(i+1)-1 downto 16*i)   <= std_logic_vector(clk_count_latch(i));
+    adcFramePatt(kNumAdcBit*(i+1)-1 downto kNumAdcBit*i) <= frame_sync2(i);
   end generate;
+
+  u_frame_sync : process(clkSys)
+  begin
+    if(clkSys'event and clkSys = '1') then
+      for i in 0 to kNumAsicBlock-1 loop
+        frame_sync1(i)  <= frame_out_adc(i);
+        frame_sync2(i)  <= frame_sync1(i);
+      end loop;
+    end if;
+  end process;
 
   u_status_sys : process(clkSys)
   begin
@@ -236,7 +259,7 @@ begin
         -- Data Out --
         adcClk        => clk_adc(i),
         adcDataOut    => adc_data_out(i),
-        adcFrameOut   => open,
+        adcFrameOut   => frame_out_adc(i),
 
         -- ADC In --
         adcDClkP      => adcDClkP(i),

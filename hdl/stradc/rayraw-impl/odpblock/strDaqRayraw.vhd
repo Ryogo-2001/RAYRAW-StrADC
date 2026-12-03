@@ -179,6 +179,7 @@ architecture RTL of StrDaqRayraw is
   signal adc_valid_count  : std_logic_vector(31 downto 0);
   signal adc_ds_timeout   : std_logic_vector(kNumInput-1 downto 0);
   signal adc_ds_timeout_count : std_logic_vector(31 downto 0);
+  signal adc_frame_patt   : std_logic_vector(kNumAdcBit*kNumAsicBlock-1 downto 0);
   signal adc_status       : std_logic_vector(15 downto 0);
 
   -- Power-on defaults for the BLSuppressor registers, used until a host
@@ -515,6 +516,7 @@ begin
     adcValidCount   => adc_valid_count,
     adcDsTimeout    => adc_ds_timeout,
     adcDsTimeoutCount => adc_ds_timeout_count,
+    adcFramePatt    => adc_frame_patt,
 
     -- Data Out --
     validOut        => odp_wren(2*kNumInput-1 downto kNumInput),
@@ -1163,6 +1165,14 @@ begin
               for i in 0 to 3 loop
                 if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
                   dataLocalBusOut <= adc_ds_timeout_count(8*(i+1)-1 downto 8*i);
+                end if;
+              end loop;
+
+            elsif(addrLocalBus(kNonMultiByte'range) = kAdcFramePatt(kNonMultiByte'range)) then
+              dataLocalBusOut <= (others => '0');
+              for i in 0 to 4 loop
+                if(to_integer(unsigned(addrLocalBus(kMultiByte'range))) = i) then
+                  dataLocalBusOut <= adc_frame_patt(8*(i+1)-1 downto 8*i);
                 end if;
               end loop;
 
